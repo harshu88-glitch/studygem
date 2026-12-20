@@ -183,7 +183,7 @@ object StudyTutorPolicy {
                 append("- Student syllabus note: ${c.customSyllabusNote}\n")
             }
             append("\n### Formatting & Importable Practice Sets\n")
-            append("- Use clean LaTeX (`$...$`, `$$...$$`) and chemistry notation (`\\ce{...}`) where helpful.\n")
+            append("- Use clean LaTeX (`\u0024...\u0024`, `\u0024\u0024...\u0024\u0024`) and chemistry notation (`\\ce{...}`) where helpful.\n")
             append("- When the student asks for flashcards to import into StudyGem Practice, output a valid JSON array in a ```json block with objects: `{\"deck\":\"...\",\"front\":\"...\",\"back\":\"...\"}`.\n")
             append("- When the student asks for MCQs to import into StudyGem Practice, output a valid JSON array in a ```json block with objects: `{\"subject\":\"...\",\"topic\":\"...\",\"question\":\"...\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"correctIndex\":0,\"explanation\":\"...\"}`.\n")
             append("- Never use shell/terminal/coding automation tools for non-study tasks.\n\n")
