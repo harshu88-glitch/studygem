@@ -13,6 +13,7 @@ permissions:
 jobs:
   build-studygem-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout StudyGem
@@ -39,9 +40,10 @@ jobs:
 
       - name: Build StudyGem arm64 APK (debug signed)
         run: |
+          sudo fallocate -l 6G /swapfile_extra && sudo chmod 600 /swapfile_extra && sudo mkswap /swapfile_extra && sudo swapon /swapfile_extra || true
           free -h
           chmod +x gradlew
-          ./gradlew :app:assembleDebug -Pabi=arm64 -Pchroot=false --no-daemon -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx8192m -XX:+UseG1GC -Dfile.encoding=UTF-8"
+          ./gradlew :app:assembleDebug -Pabi=arm64 -Pchroot=false --no-daemon -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx6144m -XX:+UseG1GC -Dfile.encoding=UTF-8"
 
       - name: Upload StudyGem APK artifact
         uses: actions/upload-artifact@v4
