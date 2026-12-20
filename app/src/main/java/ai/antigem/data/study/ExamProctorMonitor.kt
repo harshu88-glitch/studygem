@@ -45,14 +45,20 @@ object ExamProctorMonitor {
     val strictMode: StateFlow<Boolean> = _strictMode.asStateFlow()
 
     @Volatile private var strictAutoSubmitCallback: (() -> Unit)? = null
+    @Volatile private var suspendedForSystemPicker: Boolean = false
     @Volatile private var leftAtMonoMs: Long = 0L
     @Volatile private var returnedAtMonoMs: Long = 0L
     @Volatile private var lastAwayDurationSec: Int = 0
+
+    fun suspendForSystemPicker(suspend: Boolean) {
+        suspendedForSystemPicker = suspend
+    }
 
     fun startMonitoring(strict: Boolean, onStrictLimitHit: (() -> Unit)? = null) {
         _events.value = emptyList()
         _strictMode.value = strict
         strictAutoSubmitCallback = onStrictLimitHit
+        suspendedForSystemPicker = false
         leftAtMonoMs = 0L
         returnedAtMonoMs = 0L
         lastAwayDurationSec = 0
@@ -68,7 +74,7 @@ object ExamProctorMonitor {
     }
 
     fun onAppBackgrounded(screenOff: Boolean = false) {
-        if (!_active.value) return
+        if (!_active.value || suspendedForSystemPicker) return
         if (leftAtMonoMs == 0L) leftAtMonoMs = SystemClock.elapsedRealtime()
         recordEvent(
             if (screenOff) ProctorEventType.SCREEN_LOCK else ProctorEventType.HOME_OR_BACKGROUND,
@@ -77,6 +83,7 @@ object ExamProctorMonitor {
     }
 
     fun onAppResumed() {
+        suspendedForSystemPicker = false
         if (!_active.value || leftAtMonoMs == 0L) return
         val now = SystemClock.elapsedRealtime()
         val awaySec = ((now - leftAtMonoMs).coerceAtLeast(0L) / 1000L).toInt()
@@ -98,8 +105,8 @@ object ExamProctorMonitor {
     }
 
     fun onFocusLost() {
-        if (!_active.value || leftAtMonoMs != 0L) return
-        recordEvent(ProctorEventType.FOCUS_LOST, detail = "Floating overlay or notification shade covered exam")
+        // Intentionally no penalty on transient notification shade / system permission dialogs
+        // (avoids false cheating flags). Genuine app switches, split-screen & screen locks are tracked.
     }
 
     /** Detects a pattern spike: returning after >=8s away and answering a question within 4 seconds. */

@@ -17,10 +17,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /**
- * Zero-distraction micro-revision card shown while the AI is thinking/generating.
- * Pulls formulas, JEE/NEET traps, posture/breathing cues, or the student's own SM-2 flashcards.
+ * Zero-distraction micro-revision card shown whenever the AI is thinking/streaming/running tools.
+ * - Auto-rotates cleanly every 8 seconds (tap to shuffle immediately).
+ * - Pulls live from the AI-updated card pool, mistake traps, and student SM-2 flashcards.
  */
 @Composable
 fun WhileThinkingCard(
@@ -30,8 +32,21 @@ fun WhileThinkingCard(
     LaunchedEffect(Unit) { WhileThinkingStore.init(context) }
 
     val mode by WhileThinkingStore.mode.collectAsState()
+    val pool by WhileThinkingStore.items.collectAsState()
     var shuffleSeed by remember { mutableIntStateOf((System.currentTimeMillis() % 10000L).toInt()) }
-    val item = remember(mode, shuffleSeed) { WhileThinkingStore.pickCard(shuffleSeed) } ?: return
+    var lastId by remember { mutableStateOf<String?>(null) }
+
+    // Auto-rotate every 8 seconds while AI thinks
+    LaunchedEffect(mode) {
+        while (true) {
+            delay(8_000L)
+            shuffleSeed++
+        }
+    }
+
+    val item = remember(mode, shuffleSeed, pool.size) {
+        WhileThinkingStore.pickCard(shuffleSeed, excludeId = lastId)?.also { lastId = it.id }
+    } ?: return
 
     val (badgeColor, badgeIcon, badgeLabel) = when (item.category.lowercase()) {
         "trap" -> Triple(Color(0xFFD32F2F), Icons.Outlined.WarningAmber, "TRAP")
@@ -46,8 +61,8 @@ fun WhileThinkingCard(
             .padding(top = 6.dp)
             .clickable { shuffleSeed++ },
         shape = RoundedCornerShape(14.dp),
-        color = badgeColor.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.28f))
+        color = badgeColor.copy(alpha = 0.09f),
+        border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.30f))
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -61,8 +76,8 @@ fun WhileThinkingCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = badgeColor)
-                    Text("tap next", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = badgeColor, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text("$badgeLabel • ${pool.size} • tap", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
                     item.body,

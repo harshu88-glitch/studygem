@@ -38,6 +38,12 @@ object WhileThinkingStore {
     private const val PREFS = "while_thinking_prefs"
     private const val KEY_MODE = "mode"
     private const val KEY_ITEMS = "items_json"
+    private const val MAX_ITEMS = 120
+
+    val THINK_CARDS_REGEX = Regex(
+        """\[\[STUDYGEM_THINK_CARDS:\s*(\[[\s\S]*?\])\s*\]\]""",
+        RegexOption.IGNORE_CASE
+    )
 
     private var sp: SharedPreferences? = null
 
@@ -77,9 +83,50 @@ object WhileThinkingStore {
 
     fun addItem(category: String, title: String, body: String) {
         if (title.isBlank() || body.isBlank()) return
-        val next = _items.value + ThinkingCardItem(category = category.lowercase(), title = title.trim(), body = body.trim())
+        val cat = category.lowercase().let { if (it in setOf("formula", "trap", "cue", "flashcard")) it else "formula" }
+        val cleanTitle = title.trim().take(80)
+        val cleanBody = body.trim().take(240)
+        if (_items.value.any { it.title.equals(cleanTitle, ignoreCase = true) && it.body.equals(cleanBody, ignoreCase = true) }) return
+        val next = (listOf(ThinkingCardItem(category = cat, title = cleanTitle, body = cleanBody)) + _items.value).take(MAX_ITEMS)
         saveItems(next)
     }
+
+    /** Automatically learns a mistake trap card so it resurfaces while AI thinks. */
+    fun addMistakeTrap(subject: String, topic: String, question: String, correctAnswer: String) {
+        val shortQ = question.replace(Regex("""\s+"""), " ").trim().take(90)
+        val shortA = correctAnswer.replace(Regex("""\s+"""), " ").trim().take(90)
+        addItem(
+            category = "trap",
+            title = "Mistake • $subject ($topic)".take(60),
+            body = "Don't miss: $shortQ → $shortA"
+        )
+    }
+
+    /** Extracts & auto-saves any `[[STUDYGEM_THINK_CARDS: [...]]]` emitted by the AI Tutor. */
+    fun ingestFromAssistantReply(content: String): Int {
+        val match = THINK_CARDS_REGEX.find(content) ?: return 0
+        val arrStr = match.groupValues.getOrNull(1) ?: return 0
+        var added = 0
+        runCatching {
+            val arr = JSONArray(arrStr)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val cat = o.optString("category", "formula")
+                val title = o.optString("title")
+                val body = o.optString("body")
+                if (title.isNotBlank() && body.isNotBlank()) {
+                    val before = _items.value.size
+                    addItem(cat, title, body)
+                    if (_items.value.size > before || _items.value.any { it.title.equals(title.trim(), true) }) {
+                        if (_items.value.size > before) added++
+                    }
+                }
+            }
+        }
+        return added
+    }
+
+    fun stripMarker(content: String): String = THINK_CARDS_REGEX.replace(content, "").trim()
 
     fun deleteItem(id: String) {
         saveItems(_items.value.filterNot { it.id == id })
@@ -87,12 +134,12 @@ object WhileThinkingStore {
 
     fun resetDefaults() = saveItems(defaultItems())
 
-    /** Picks a random zero-distraction card obeying the selected mode (pulls live SM-2 flashcards too). */
-    fun pickCard(seed: Int = 0): ThinkingCardItem? {
+    /** Picks a fresh zero-distraction card obeying the selected mode (pulls live SM-2 flashcards too). */
+    fun pickCard(seed: Int = 0, excludeId: String? = null): ThinkingCardItem? {
         val m = _mode.value
         if (m == ThinkingCardMode.OFF) return null
         val fcPool = StudyRepository.data.value.flashcards.map { c ->
-            ThinkingCardItem(id = "fc_${c.id}", category = "flashcard", title = "Quick Recall • ${c.deck}", body = "${c.front}\n— ${c.back}")
+            ThinkingCardItem(id = "fc_${c.id}", category = "flashcard", title = "Quick Recall • ${c.deck}", body = "${c.front} → ${c.back}".take(220))
         }
         val pool = when (m) {
             ThinkingCardMode.OFF -> emptyList()
@@ -102,8 +149,9 @@ object WhileThinkingStore {
             ThinkingCardMode.CUE -> _items.value.filter { it.category == "cue" }
             ThinkingCardMode.AUTO -> _items.value + fcPool
         }.ifEmpty { defaultItems() }
-        val idx = kotlin.math.abs(seed.hashCode() + (System.currentTimeMillis() / 10_000L).toInt()) % pool.size
-        return pool[idx]
+        val candidates = if (pool.size > 1 && excludeId != null) pool.filterNot { it.id == excludeId } else pool
+        val idx = kotlin.math.abs((seed * 31) + (System.currentTimeMillis() / 1000L).toInt()) % candidates.size
+        return candidates[idx]
     }
 
     private fun saveItems(list: List<ThinkingCardItem>) {

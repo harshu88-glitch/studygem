@@ -1,11 +1,13 @@
 package ai.antigem.ui.study
 
+import ai.antigem.data.study.ExamProctorMonitor
 import ai.antigem.data.study.PaperPredictorRepository
 import ai.antigem.data.study.StudyPdfExporter
 import ai.antigem.theme.ClaudeTerracotta
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,40 +18,46 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * Paper Prediction Screen (available in Settings -> Paper Prediction AND Study Hub):
+ * Automated Paper Prediction Screen (StudyGem v4):
  * (1) Upload PYQs / previous papers
  * (2) Upload study notes
- * (3) Optional text field for student clues / teacher hints
- * Shows Smart Confidence & Weightage Table, sends prediction prompt to AI Tutor,
- * and exports TRUE Android PDFs (Predicted Question Paper + Answer Key) to Downloads/StudyGem_Archive/.
+ * (3) Optional clue / hint text field
+ * Tap ONE button -> automatically predicts next paper (via configured AI API OR smart offline
+ * weightage engine) AND exports BOTH Question Paper PDF + Answer Key PDF to Downloads/StudyGem_Archive/.
+ * ZERO manual chat sending or JSON copy-pasting required!
  */
 @Composable
 fun PaperPredictorScreen(
     onOpenTutorWithPrediction: ((prompt: String, attachments: List<String>) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { PaperPredictorRepository.init(context) }
 
     val sources by PaperPredictorRepository.sources.collectAsState()
     val hint by PaperPredictorRepository.studentHint.collectAsState()
     val targetExam by PaperPredictorRepository.targetExam.collectAsState()
     val lastPaper by PaperPredictorRepository.lastPaper.collectAsState()
-    val weightage = remember(targetExam, hint) { PaperPredictorRepository.computeWeightageTable() }
+    val weightage = remember(targetExam, hint, sources) { PaperPredictorRepository.computeWeightageTable() }
 
     var feedback by remember { mutableStateOf<String?>(null) }
-    var pasteJson by remember { mutableStateOf("") }
-    var showImportDialog by remember { mutableStateOf(false) }
+    var isGenerating by remember { mutableStateOf(false) }
+    var lastQuestionPdfUri by remember { mutableStateOf<Uri?>(null) }
+    var lastKeyPdfUri by remember { mutableStateOf<Uri?>(null) }
 
     var pendingKind by remember { mutableStateOf("pyq") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        ExamProctorMonitor.suspendForSystemPicker(false)
         if (uri != null) {
             runCatching {
                 val dir = File(context.filesDir, "study/predictor").apply { mkdirs() }
@@ -60,7 +68,7 @@ fun PaperPredictorScreen(
                     dest.outputStream().use { out -> inp.copyTo(out) }
                 }
                 PaperPredictorRepository.addSource(rawName, dest.absolutePath, pendingKind)
-                feedback = "Added ${if (pendingKind == "pyq") "PYQ paper" else "notes"}: $rawName"
+                feedback = "Uploaded ${if (pendingKind == "pyq") "PYQ paper" else "notes"}: $rawName"
             }.onFailure { feedback = "Upload failed: ${it.message}" }
         }
     }
@@ -72,20 +80,19 @@ fun PaperPredictorScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Exam Paper Predictor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Automated Paper Predictor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            "Upload reference PYQs + notes + optional hints. StudyGem builds a Confidence & Weightage Table and exports a printable Predicted Paper & Answer Key PDF.",
+            "One-tap prediction & PDF export — NO copying JSON. Uses your uploaded PYQs, notes, hints, and weak-topic mistakes automatically.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         feedback?.let { msg ->
-            Surface(shape = RoundedCornerShape(10.dp), color = ClaudeTerracotta.copy(alpha = 0.14f), modifier = Modifier.fillMaxWidth()) {
-                Text(msg, modifier = Modifier.padding(10.dp), fontSize = 12.sp, color = ClaudeTerracotta, fontWeight = FontWeight.Medium)
+            Surface(shape = RoundedCornerShape(12.dp), color = ClaudeTerracotta.copy(alpha = 0.14f), modifier = Modifier.fillMaxWidth()) {
+                Text(msg, modifier = Modifier.padding(12.dp), fontSize = 12.sp, color = ClaudeTerracotta, fontWeight = FontWeight.Medium)
             }
         }
 
-        // Target exam
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("JEE", "NEET", "BOARDS").forEach { ex ->
                 FilterChip(
@@ -101,6 +108,7 @@ fun PaperPredictorScreen(
             FilledTonalButton(
                 onClick = {
                     pendingKind = "pyq"
+                    ExamProctorMonitor.suspendForSystemPicker(true)
                     picker.launch(arrayOf("application/pdf", "image/*", "text/*"))
                 },
                 modifier = Modifier.weight(1f),
@@ -113,6 +121,7 @@ fun PaperPredictorScreen(
             FilledTonalButton(
                 onClick = {
                     pendingKind = "note"
+                    ExamProctorMonitor.suspendForSystemPicker(true)
                     picker.launch(arrayOf("application/pdf", "image/*", "text/*"))
                 },
                 modifier = Modifier.weight(1f),
@@ -141,118 +150,93 @@ fun PaperPredictorScreen(
             }
         }
 
-        // (3) Optional clue / hint field
+        // (3) Optional clue / hint
         OutlinedTextField(
             value = hint,
             onValueChange = { PaperPredictorRepository.setHint(it) },
             label = { Text("3. Optional clues / hints (teacher tips, deleted syllabus)") },
-            placeholder = { Text("e.g. Focus on Rotational Motion & GOC; skip Solid State") },
+            placeholder = { Text("e.g. Heavy weight on Rotational Motion & GOC") },
             minLines = 2,
             maxLines = 4,
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Smart Confidence & Weightage Table
+        // Visual Confidence & Weightage Table
         Text("Smart Confidence & Weightage Table", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 weightage.take(8).forEach { w ->
                     val badgeColor = when (w.confidence) {
                         "High" -> Color(0xFFD32F2F)
                         "Medium" -> Color(0xFFEF6C00)
                         else -> Color(0xFF2E7D32)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(shape = RoundedCornerShape(6.dp), color = badgeColor.copy(alpha = 0.14f)) {
-                            Text(w.confidence.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = badgeColor, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    val fillFrac = when (w.confidence) { "High" -> 0.92f; "Medium" -> 0.6f; else -> 0.32f }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = badgeColor.copy(alpha = 0.14f)) {
+                                Text(w.confidence.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = badgeColor, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            }
+                            Text("${w.subject} • ${w.topic}", fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            Text("~${w.predictedMarks}m", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ClaudeTerracotta)
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text("${w.subject} • ${w.topic}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Text(w.reason, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(fillFrac).clip(RoundedCornerShape(3.dp)).background(badgeColor))
                         }
-                        Text("~${w.predictedMarks}m", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ClaudeTerracotta)
                     }
                 }
             }
         }
 
-        // Actions: Predict with AI + Parse JSON + Export PDFs
+        // PRIMARY 1-TAP AUTOMATED ACTION
         Button(
+            enabled = !isGenerating,
             onClick = {
-                val prompt = PaperPredictorRepository.buildPredictionPrompt()
-                val paths = sources.map { it.path }
-                if (onOpenTutorWithPrediction != null) {
-                    onOpenTutorWithPrediction(prompt, paths)
-                } else {
-                    val draft = PaperPredictorRepository.buildFallbackDraftPaper()
-                    StudyPdfExporter.exportPredictedPaper(context, draft, includeAnswerKey = false)
-                        .onSuccess { feedback = "Saved draft PDF to ${it.displayPath}" }
-                        .onFailure { feedback = "PDF failed: ${it.message}" }
+                isGenerating = true
+                feedback = "Generating predicted paper & exporting both PDFs..."
+                scope.launch {
+                    val res = PaperPredictorRepository.predictAndExportAutomatically(context)
+                    isGenerating = false
+                    res.onSuccess { out ->
+                        lastQuestionPdfUri = out.questionPaperPdf.shareUri
+                        lastKeyPdfUri = out.answerKeyPdf.shareUri
+                        val modeStr = if (out.usedAiApi) "AI API" else "Smart Offline Weightage Engine"
+                        feedback = "Done! ($modeStr, ${out.paper.questions.size} questions)\n" +
+                            "• Paper: ${out.questionPaperPdf.displayPath}\n" +
+                            "• Key: ${out.answerKeyPdf.displayPath}"
+                    }.onFailure {
+                        feedback = "Generation failed: ${it.message}"
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(vertical = 14.dp)
         ) {
-            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(if (onOpenTutorWithPrediction != null) "Predict Next Paper with AI" else "Generate Draft Predicted PDF")
+            if (isGenerating) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+            } else {
+                Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(if (isGenerating) "Predicting & Exporting PDFs..." else "Predict & Export Both PDFs (1-Tap)", fontWeight = FontWeight.SemiBold)
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = { showImportDialog = true },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
-            ) { Text("Paste AI JSON", fontSize = 12.sp) }
-            OutlinedButton(
-                onClick = {
-                    val paper = lastPaper ?: PaperPredictorRepository.buildFallbackDraftPaper()
-                    StudyPdfExporter.exportPredictedPaper(context, paper, includeAnswerKey = false)
-                        .onSuccess { feedback = "Exported Question Paper PDF:\n${it.displayPath}" }
-                        .onFailure { feedback = "Export failed: ${it.message}" }
-                },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
-            ) { Text("Paper PDF", fontSize = 12.sp) }
-            OutlinedButton(
-                onClick = {
-                    val paper = lastPaper ?: PaperPredictorRepository.buildFallbackDraftPaper()
-                    StudyPdfExporter.exportPredictedPaper(context, paper, includeAnswerKey = true)
-                        .onSuccess { feedback = "Exported Answer Key PDF:\n${it.displayPath}" }
-                        .onFailure { feedback = "Export failed: ${it.message}" }
-                },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
-            ) { Text("Key PDF", fontSize = 12.sp) }
+        if (lastQuestionPdfUri != null || lastKeyPdfUri != null) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                lastQuestionPdfUri?.let { uri ->
+                    OutlinedButton(
+                        onClick = { StudyPdfExporter.shareReport(context, "Predicted Question Paper", lastPaper?.title ?: "Predicted Paper", uri) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Share Paper PDF", fontSize = 12.sp) }
+                }
+                lastKeyPdfUri?.let { uri ->
+                    OutlinedButton(
+                        onClick = { StudyPdfExporter.shareReport(context, "Predicted Answer Key", "Answer Key & Solutions", uri) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Share Key PDF", fontSize = 12.sp) }
+                }
+            }
         }
-    }
-
-    if (showImportDialog) {
-        AlertDialog(
-            onDismissRequest = { showImportDialog = false },
-            title = { Text("Import Predicted Paper JSON") },
-            text = {
-                OutlinedTextField(
-                    value = pasteJson,
-                    onValueChange = { pasteJson = it },
-                    label = { Text("Paste AI ```json paper object") },
-                    minLines = 5,
-                    maxLines = 9,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    PaperPredictorRepository.importPredictedPaperJson(pasteJson)
-                        .onSuccess { p ->
-                            feedback = "Loaded predicted paper: ${p.title} (${p.questions.size} questions). Ready to export PDFs!"
-                            showImportDialog = false
-                            pasteJson = ""
-                        }
-                        .onFailure { feedback = "Import failed: ${it.message}" }
-                }) { Text("Import") }
-            },
-            dismissButton = { TextButton(onClick = { showImportDialog = false }) { Text("Cancel") } }
-        )
     }
 }

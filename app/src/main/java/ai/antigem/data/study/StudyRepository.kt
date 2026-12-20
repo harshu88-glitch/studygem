@@ -331,6 +331,7 @@ object StudyRepository {
             if (existingFronts.add(card.front.trim().lowercase())) {
                 newCards += card
             }
+            WhileThinkingStore.addMistakeTrap(m.subject, m.topic, m.question, m.correctText)
         }
         mutate { d ->
             d.copy(
@@ -363,6 +364,7 @@ object StudyRepository {
             explanation = explanation,
             reasonTag = reasonTag
         )
+        WhileThinkingStore.addMistakeTrap(m.subject, m.topic, m.question, m.correctText)
         mutate { d ->
             val card = mistakeToFlashcard(m)
             val alreadyExists = d.flashcards.any { it.front.equals(card.front, ignoreCase = true) }

@@ -393,6 +393,7 @@ object StudySessionGuard {
     fun stripArchiveMarker(content: String): String = content
         .let { ARCHIVE_DELETE_REGEX.replace(it, "") }
         .let { THIRD_PARTY_STRIKE_REGEX.replace(it, "") }
+        .let { WhileThinkingStore.stripMarker(it) }
         .trim()
 
     fun archiveChatToDownloads(

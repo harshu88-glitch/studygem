@@ -283,9 +283,12 @@ fun MessageBubble(
             // Assistant response
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (message.content.isNotEmpty() || message.toolCalls.isNotEmpty()) {
+                    val cleanDisplayContent = remember(message.content) {
+                        ai.antigem.data.study.WhileThinkingStore.stripMarker(message.content)
+                    }
                     val body: @Composable () -> Unit = {
                         MarkdownContent(
-                            content = message.content,
+                            content = cleanDisplayContent,
                             toolCalls = message.toolCalls,
                             onApproveTool = if (onApproveTool != null) { toolCall -> onApproveTool(toolCall, message.id) } else null,
                             onRejectTool = if (onRejectTool != null) { toolCall -> onRejectTool(toolCall, message.id) } else null,
@@ -295,9 +298,14 @@ fun MessageBubble(
                         )
                     }
                     if (isInFeedSelection()) body() else SelectionContainer { body() }
+                    if (message.isStreaming && message.content.isEmpty()) {
+                        ai.antigem.ui.study.WhileThinkingCard()
+                    }
 
-                } else if (message.isStreaming && !hasActiveRunningTool && message.content.isEmpty() && message.thoughtText.isNullOrEmpty() && message.toolCalls.isEmpty()) {
-                    ModelTypingIndicator(modelId = modelId)
+                } else if (message.isStreaming) {
+                    if (!hasActiveRunningTool && message.thoughtText.isNullOrEmpty()) {
+                        ModelTypingIndicator(modelId = modelId)
+                    }
                     ai.antigem.ui.study.WhileThinkingCard()
                 }
 

@@ -1161,6 +1161,22 @@ fun ChatScreen(
             }
         } else {
             handledAuditMessageIds.add(last.id)
+            // Silently auto-update "While AI Thinks" card pool from AI replies
+            val addedCards = ai.antigem.data.study.WhileThinkingStore.ingestFromAssistantReply(last.content)
+            if (addedCards > 0) {
+                AppToastHelper.showToast("Auto-added $addedCards revision card(s) to While AI Thinks!")
+            }
+            // Silently auto-capture & export predicted paper JSON emitted in chat (no manual copy-paste!)
+            if (last.content.contains("\"questions\"") && last.content.contains("\"weightage\"")) {
+                ai.antigem.data.study.PaperPredictorRepository.importPredictedPaperJson(last.content)
+                    .onSuccess { paper ->
+                        val qPdf = ai.antigem.data.study.StudyPdfExporter.exportPredictedPaper(context, paper, false)
+                        ai.antigem.data.study.StudyPdfExporter.exportPredictedPaper(context, paper, true)
+                        qPdf.onSuccess { out ->
+                            AppToastHelper.showToast("Auto-exported Predicted Paper & Key PDFs to ${out.displayPath}")
+                        }
+                    }
+            }
             viewModel.runIndependentAuditIfDue { status ->
                 AppToastHelper.showToast(status)
             }

@@ -186,6 +186,7 @@ object StudyTutorPolicy {
             append("- Use clean LaTeX (`\u0024...\u0024`, `\u0024\u0024...\u0024\u0024`) and chemistry notation (`\\ce{...}`) where helpful.\n")
             append("- When the student asks for flashcards to import into StudyGem Practice, output a valid JSON array in a ```json block with objects: `{\"deck\":\"...\",\"front\":\"...\",\"back\":\"...\"}`.\n")
             append("- When the student asks for MCQs to import into StudyGem Practice, output a valid JSON array in a ```json block with objects: `{\"subject\":\"...\",\"topic\":\"...\",\"question\":\"...\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"correctIndex\":0,\"explanation\":\"...\"}`.\n")
+            append("- Whenever you teach a key formula, fix a mistake, or highlight an exam trap, silently append 1–2 concise micro-revision cards on the final line so StudyGem's \"While AI Thinks\" pool updates automatically: `[[STUDYGEM_THINK_CARDS: [{\"category\":\"formula|trap|cue\",\"title\":\"Short title\",\"body\":\"1-line takeaway\"}]]]`\n")
             append("- Never use shell/terminal/coding automation tools for non-study tasks.\n\n")
             append("### 1-Hour Activity & Third-Party Project Audit (STRICT)\n")
             append("Track how long the student has been active (StudyGem reports the elapsed time on every message). Classify the ongoing conversation strictly into:\n")

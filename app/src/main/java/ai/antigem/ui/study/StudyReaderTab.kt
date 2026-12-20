@@ -6,12 +6,14 @@ import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.ui.components.MarkdownContent
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,31 +51,55 @@ fun StudyReaderTab(
     onSendOcrToTutor: ((imagePath: String, prompt: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val ocrScope = rememberCoroutineScope()
     var mode by remember { mutableIntStateOf(0) } // 0 = PDF, 1 = Markdown / LaTeX
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var isProcessingOcr by remember { mutableStateOf(false) }
 
     val ocrPrompt = "Transcribe this handwritten/textbook study notes image into clean, structured Markdown with proper LaTeX (\u0024...\u0024 / \u0024\u0024...\u0024\u0024) and chemistry notation (\\ce{...}). Preserve headings, formulas, diagrams (described briefly), and mark any unclear word as [unclear]. After transcribing, I will tap Save to Notes."
 
-    val galleryOcrPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null && onSendOcrToTutor != null) {
-            runCatching {
-                val dir = File(context.filesDir, "study/ocr").apply { mkdirs() }
-                val dest = File(dir, "ocr_${System.currentTimeMillis()}.jpg")
-                context.contentResolver.openInputStream(uri)?.use { inp ->
-                    dest.outputStream().use { out -> inp.copyTo(out) }
-                }
-                if (dest.exists() && dest.length() > 0L) {
-                    onSendOcrToTutor(dest.absolutePath, ocrPrompt)
-                }
+    // Bug #3 FIXED: Downscale/compress OCR images on Dispatchers.IO instead of blocking main thread
+    fun compressAndForwardOcr(srcUri: Uri?, srcFile: File?) {
+        val callback = onSendOcrToTutor ?: return
+        isProcessingOcr = true
+        ocrScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(context.filesDir, "study/ocr").apply { mkdirs() }
+                    val rawBmp: Bitmap? = when {
+                        srcUri != null -> context.contentResolver.openInputStream(srcUri)?.use { BitmapFactory.decodeStream(it) }
+                        srcFile != null && srcFile.exists() -> BitmapFactory.decodeFile(srcFile.absolutePath)
+                        else -> null
+                    }
+                    val dest = File(dir, "ocr_${System.currentTimeMillis()}.jpg")
+                    if (rawBmp != null) {
+                        val maxSide = 1600
+                        val scale = minOf(1f, maxSide.toFloat() / maxOf(rawBmp.width, rawBmp.height).coerceAtLeast(1))
+                        val finalBmp = if (scale < 0.99f) {
+                            Bitmap.createScaledBitmap(rawBmp, (rawBmp.width * scale).toInt(), (rawBmp.height * scale).toInt(), true)
+                        } else rawBmp
+                        dest.outputStream().use { out -> finalBmp.compress(Bitmap.CompressFormat.JPEG, 82, out) }
+                        if (finalBmp !== rawBmp) rawBmp.recycle()
+                        finalBmp.recycle()
+                        if (srcFile != null && srcFile != dest) srcFile.delete()
+                        dest.absolutePath
+                    } else null
+                }.getOrNull()
             }
+            isProcessingOcr = false
+            if (!savedPath.isNullOrBlank()) callback(savedPath, ocrPrompt)
         }
     }
 
+    val galleryOcrPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        ai.antigem.data.study.ExamProctorMonitor.suspendForSystemPicker(false)
+        if (uri != null) compressAndForwardOcr(uri, null)
+    }
+
     val cameraOcrLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        ai.antigem.data.study.ExamProctorMonitor.suspendForSystemPicker(false)
         val file = pendingCameraFile
-        if (saved && file != null && file.exists() && onSendOcrToTutor != null) {
-            onSendOcrToTutor(file.absolutePath, ocrPrompt)
-        }
+        if (saved && file != null && file.exists()) compressAndForwardOcr(null, file)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -98,22 +124,29 @@ fun StudyReaderTab(
             )
             if (onSendOcrToTutor != null) {
                 AssistChip(
+                    enabled = !isProcessingOcr,
                     onClick = {
                         runCatching {
                             val dir = File(context.filesDir, "study/ocr").apply { mkdirs() }
                             val file = File(dir, "ocr_cam_${System.currentTimeMillis()}.jpg")
                             pendingCameraFile = file
+                            ai.antigem.data.study.ExamProctorMonitor.suspendForSystemPicker(true)
                             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                             cameraOcrLauncher.launch(uri)
                         }.onFailure {
+                            ai.antigem.data.study.ExamProctorMonitor.suspendForSystemPicker(true)
                             galleryOcrPicker.launch("image/*")
                         }
                     },
-                    label = { Text("Snap OCR") },
+                    label = { Text(if (isProcessingOcr) "Compressing..." else "Snap OCR") },
                     leadingIcon = { Icon(Icons.Outlined.CameraAlt, null, Modifier.size(16.dp)) }
                 )
                 AssistChip(
-                    onClick = { galleryOcrPicker.launch("image/*") },
+                    enabled = !isProcessingOcr,
+                    onClick = {
+                        ai.antigem.data.study.ExamProctorMonitor.suspendForSystemPicker(true)
+                        galleryOcrPicker.launch("image/*")
+                    },
                     label = { Text("OCR Image") },
                     leadingIcon = { Icon(Icons.Outlined.DocumentScanner, null, Modifier.size(16.dp)) }
                 )
