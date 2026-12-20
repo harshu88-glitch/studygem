@@ -49,7 +49,8 @@ fun StudyHubScreen(
     initialTab: StudyTab = StudyTab.TUTOR,
     onClose: () -> Unit,
     onOpenTutorChat: (prefillPrompt: String?) -> Unit,
-    onOpenNotes: () -> Unit = {}
+    onOpenNotes: () -> Unit = {},
+    onSendOcrToTutor: ((imagePath: String, prompt: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -183,7 +184,8 @@ fun StudyHubScreen(
                         onOpenNotes = onOpenNotes
                     )
                     StudyTab.READER -> StudyReaderTab(
-                        onAskTutorAbout = { prompt -> onOpenTutorChat(prompt) }
+                        onAskTutorAbout = { prompt -> onOpenTutorChat(prompt) },
+                        onSendOcrToTutor = onSendOcrToTutor
                     )
                     StudyTab.PRACTICE -> StudyPracticeTab(
                         onAskTutor = { prompt -> onOpenTutorChat(prompt) }

@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,13 +45,42 @@ import java.io.File
  */
 @Composable
 fun StudyReaderTab(
-    onAskTutorAbout: (String) -> Unit
+    onAskTutorAbout: (String) -> Unit,
+    onSendOcrToTutor: ((imagePath: String, prompt: String) -> Unit)? = null
 ) {
+    val context = LocalContext.current
     var mode by remember { mutableIntStateOf(0) } // 0 = PDF, 1 = Markdown / LaTeX
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+
+    val ocrPrompt = "Transcribe this handwritten/textbook study notes image into clean, structured Markdown with proper LaTeX (\u0024...\u0024 / \u0024\u0024...\u0024\u0024) and chemistry notation (\\ce{...}). Preserve headings, formulas, diagrams (described briefly), and mark any unclear word as [unclear]. After transcribing, I will tap Save to Notes."
+
+    val galleryOcrPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null && onSendOcrToTutor != null) {
+            runCatching {
+                val dir = File(context.filesDir, "study/ocr").apply { mkdirs() }
+                val dest = File(dir, "ocr_${System.currentTimeMillis()}.jpg")
+                context.contentResolver.openInputStream(uri)?.use { inp ->
+                    dest.outputStream().use { out -> inp.copyTo(out) }
+                }
+                if (dest.exists() && dest.length() > 0L) {
+                    onSendOcrToTutor(dest.absolutePath, ocrPrompt)
+                }
+            }
+        }
+    }
+
+    val cameraOcrLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val file = pendingCameraFile
+        if (saved && file != null && file.exists() && onSendOcrToTutor != null) {
+            onSendOcrToTutor(file.absolutePath, ocrPrompt)
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -66,6 +96,28 @@ fun StudyReaderTab(
                 label = { Text("Markdown & LaTeX") },
                 leadingIcon = { Icon(Icons.Outlined.Functions, null, Modifier.size(16.dp)) }
             )
+            if (onSendOcrToTutor != null) {
+                AssistChip(
+                    onClick = {
+                        runCatching {
+                            val dir = File(context.filesDir, "study/ocr").apply { mkdirs() }
+                            val file = File(dir, "ocr_cam_${System.currentTimeMillis()}.jpg")
+                            pendingCameraFile = file
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                            cameraOcrLauncher.launch(uri)
+                        }.onFailure {
+                            galleryOcrPicker.launch("image/*")
+                        }
+                    },
+                    label = { Text("Snap OCR") },
+                    leadingIcon = { Icon(Icons.Outlined.CameraAlt, null, Modifier.size(16.dp)) }
+                )
+                AssistChip(
+                    onClick = { galleryOcrPicker.launch("image/*") },
+                    label = { Text("OCR Image") },
+                    leadingIcon = { Icon(Icons.Outlined.DocumentScanner, null, Modifier.size(16.dp)) }
+                )
+            }
         }
         if (mode == 0) PdfReaderSection(onAskTutorAbout) else MarkdownLatexSection(onAskTutorAbout)
     }

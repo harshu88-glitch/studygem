@@ -79,6 +79,7 @@ data class MistakeEntry(
     val chosenText: String,
     val correctText: String,
     val explanation: String,
+    val reasonTag: String = "Conceptual",
     val timestamp: Long = System.currentTimeMillis(),
     val resolved: Boolean = false
 )
@@ -323,13 +324,105 @@ object StudyRepository {
             maxScore = maxScore,
             negativeMarking = negativeMarking
         )
+        val newCards = mutableListOf<Flashcard>()
+        val existingFronts = _data.value.flashcards.map { it.front.trim().lowercase() }.toMutableSet()
+        newMistakes.forEach { m ->
+            val card = mistakeToFlashcard(m)
+            if (existingFronts.add(card.front.trim().lowercase())) {
+                newCards += card
+            }
+        }
         mutate { d ->
             d.copy(
+                flashcards = d.flashcards + newCards,
                 quizAttempts = listOf(attempt) + d.quizAttempts.take(199),
                 mistakes = (newMistakes + d.mistakes).take(300)
             )
         }
         return attempt
+    }
+
+    /** Logs a mistake from PYQ Mock Test Mode and auto-syncs it to a spaced-repetition flashcard. */
+    fun addMistakeAndSyncCard(
+        questionId: String,
+        subject: String,
+        topic: String,
+        question: String,
+        chosenText: String,
+        correctText: String,
+        explanation: String,
+        reasonTag: String = "Conceptual"
+    ) {
+        val m = MistakeEntry(
+            questionId = questionId,
+            subject = subject.ifBlank { "General" },
+            topic = topic.ifBlank { "Mock Test" },
+            question = question,
+            chosenText = chosenText,
+            correctText = correctText,
+            explanation = explanation,
+            reasonTag = reasonTag
+        )
+        mutate { d ->
+            val card = mistakeToFlashcard(m)
+            val alreadyExists = d.flashcards.any { it.front.equals(card.front, ignoreCase = true) }
+            d.copy(
+                flashcards = if (alreadyExists) d.flashcards else d.flashcards + card,
+                mistakes = (listOf(m) + d.mistakes).take(300)
+            )
+        }
+    }
+
+    fun updateMistakeTag(id: String, tag: String) {
+        mutate { d ->
+            d.copy(mistakes = d.mistakes.map { if (it.id == id) it.copy(reasonTag = tag) else it })
+        }
+    }
+
+    /** Syncs any existing mistakes that don't yet have a matching spaced-repetition flashcard. */
+    fun syncMistakesToFlashcards(): Int {
+        var added = 0
+        mutate { d ->
+            val fronts = d.flashcards.map { it.front.trim().lowercase() }.toMutableSet()
+            val toAdd = mutableListOf<Flashcard>()
+            d.mistakes.filterNot { it.resolved }.forEach { m ->
+                val card = mistakeToFlashcard(m)
+                if (fronts.add(card.front.trim().lowercase())) {
+                    toAdd += card
+                }
+            }
+            added = toAdd.size
+            d.copy(flashcards = d.flashcards + toAdd)
+        }
+        return added
+    }
+
+    private fun mistakeToFlashcard(m: MistakeEntry): Flashcard {
+        val back = buildString {
+            append("**Correct:** ${m.correctText}")
+            if (m.explanation.isNotBlank()) append("\n\n${m.explanation}")
+            append("\n\n*Tag: ${m.reasonTag} • Your mistake: ${m.chosenText}*")
+        }
+        return Flashcard(
+            deck = "Mistakes — ${m.subject}",
+            front = "[${m.topic}] ${m.question}",
+            back = back
+        )
+    }
+
+    /** Detects whether raw text (e.g., an AI chat reply) contains importable flashcard/MCQ JSON arrays. */
+    fun detectImportableCounts(raw: String): Pair<Int, Int> {
+        if (!raw.contains('[') || !raw.contains('{')) return 0 to 0
+        val candidate = runCatching { extractJsonArray(raw) }.getOrNull() ?: return 0 to 0
+        val arr = runCatching { JSONArray(candidate) }.getOrNull() ?: return 0 to 0
+        var flashcards = 0
+        var mcqs = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("front").isNotBlank() && o.optString("back").isNotBlank()) flashcards++
+            if (o.optString("question").isNotBlank() && (o.optJSONArray("options")?.length() ?: 0) >= 2) mcqs++
+        }
+        return flashcards to mcqs
     }
 
     fun toggleMistakeResolved(id: String) {
@@ -473,6 +566,7 @@ object StudyRepository {
                     put("id", m.id); put("questionId", m.questionId); put("subject", m.subject)
                     put("topic", m.topic); put("question", m.question); put("chosenText", m.chosenText)
                     put("correctText", m.correctText); put("explanation", m.explanation)
+                    put("reasonTag", m.reasonTag)
                     put("timestamp", m.timestamp); put("resolved", m.resolved)
                 })
             }
@@ -564,6 +658,7 @@ object StudyRepository {
                     chosenText = m.optString("chosenText"),
                     correctText = m.optString("correctText"),
                     explanation = m.optString("explanation"),
+                    reasonTag = m.optString("reasonTag", "Conceptual").ifBlank { "Conceptual" },
                     timestamp = m.optLong("timestamp"),
                     resolved = m.optBoolean("resolved")
                 )

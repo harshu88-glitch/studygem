@@ -307,6 +307,87 @@ fun MessageBubble(
                             .fillMaxWidth()
                             .padding(top = 6.dp)
                     ) {
+                        // StudyGem: One-Tap AI Import (Flashcards / MCQs JSON) + Save to Notes
+                        val (fcCount, mcqCount) = remember(message.content) {
+                            ai.antigem.data.study.StudyRepository.detectImportableCounts(message.content)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (fcCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ClaudeTerracotta.copy(alpha = 0.14f),
+                                    modifier = Modifier.clickable {
+                                        ai.antigem.data.study.StudyRepository.init(context)
+                                        ai.antigem.data.study.StudyRepository.importFlashcardsJson(message.content)
+                                            .onSuccess { n -> Toast.makeText(context, "Imported $n flashcard(s) to StudyGem!", Toast.LENGTH_SHORT).show() }
+                                            .onFailure { e -> Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_SHORT).show() }
+                                    }
+                                ) {
+                                    Text(
+                                        "Import $fcCount Flashcard${if (fcCount == 1) "" else "s"}",
+                                        color = ClaudeTerracotta,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                            if (mcqCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ClaudeTerracotta.copy(alpha = 0.14f),
+                                    modifier = Modifier.clickable {
+                                        ai.antigem.data.study.StudyRepository.init(context)
+                                        ai.antigem.data.study.StudyRepository.importMcqsJson(message.content)
+                                            .onSuccess { n -> Toast.makeText(context, "Imported $n MCQ(s) to StudyGem!", Toast.LENGTH_SHORT).show() }
+                                            .onFailure { e -> Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_SHORT).show() }
+                                    }
+                                ) {
+                                    Text(
+                                        "Import $mcqCount MCQ${if (mcqCount == 1) "" else "s"}",
+                                        color = ClaudeTerracotta,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                            if (message.content.length >= 120) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                    modifier = Modifier.clickable {
+                                        ai.antigem.data.notes.NotesRepository.init(context)
+                                        val clean = ai.antigem.data.study.StudySessionGuard.stripArchiveMarker(message.content)
+                                        val autoTitle = clean.lineSequence()
+                                            .firstOrNull { it.isNotBlank() }
+                                            ?.trimStart('#', ' ', '*')
+                                            ?.take(48)
+                                            ?: "Study Note"
+                                        ai.antigem.data.notes.NotesRepository.create(
+                                            kind = ai.antigem.data.notes.NoteKind.NOTE,
+                                            title = autoTitle,
+                                            text = clean
+                                        )
+                                        Toast.makeText(context, "Saved to Study Notes!", Toast.LENGTH_SHORT).show()
+                                    }
+                                ) {
+                                    Text(
+                                        "Save to Notes",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         // Token & Cache Telemetry Badge (Displayed just above action icons)
                         if (showStats && message.tokenUsage != null) {
                             val payloadToShow = message.rawContent ?: message.rawPayload

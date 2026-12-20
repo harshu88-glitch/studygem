@@ -145,6 +145,7 @@ class MainActivity : ComponentActivity() {
         ai.antigem.data.study.StudyTutorPolicy.init(this)
         ai.antigem.data.study.StudySessionGuard.init(this)
         ai.antigem.data.study.StudyRepository.init(this)
+        ai.antigem.data.study.MockTestRepository.init(this)
         ai.antigem.data.study.FocusTracker.init(this)
         ai.antigem.data.files.ExplorerPrefs.init(this)
         // temporary video / attachment / share copies left from earlier runs
@@ -731,6 +732,22 @@ class MainActivity : ComponentActivity() {
                                         onOpenNotes = {
                                             previousViewMode = currentViewMode
                                             currentViewMode = AppViewMode.NOTES
+                                        },
+                                        onSendOcrToTutor = { imagePath, prompt ->
+                                            val f = java.io.File(imagePath)
+                                            chatViewModel.addAttachment(
+                                                ai.antigem.domain.model.ChatAttachment(
+                                                    name = f.name,
+                                                    path = f.absolutePath,
+                                                    isImage = true,
+                                                    localUri = android.net.Uri.fromFile(f).toString(),
+                                                    size = f.length(),
+                                                    mimeType = "image/jpeg"
+                                                )
+                                            )
+                                            chatViewModel.queueStudyPrompt(prompt)
+                                            previousViewMode = currentViewMode
+                                            currentViewMode = AppViewMode.CHAT
                                         }
                                     )
                                 }

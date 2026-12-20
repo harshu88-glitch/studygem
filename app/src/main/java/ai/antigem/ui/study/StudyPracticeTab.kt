@@ -6,6 +6,7 @@ import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.ui.components.MarkdownContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +31,7 @@ import kotlinx.coroutines.delay
 fun StudyPracticeTab(
     onAskTutor: (String) -> Unit
 ) {
-    var subTab by remember { mutableIntStateOf(0) } // 0 = Flashcards, 1 = MCQ Quiz, 2 = Mistakes
+    var subTab by remember { mutableIntStateOf(0) } // 0 = Flashcards, 1 = MCQ Quiz, 2 = Mock Test, 3 = Mistakes
     var showImport by remember { mutableStateOf(false) }
     var importFeedback by remember { mutableStateOf<String?>(null) }
 
@@ -38,14 +39,15 @@ fun StudyPracticeTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(selected = subTab == 0, onClick = { subTab = 0 }, label = { Text("Cards", fontSize = 12.sp) })
             FilterChip(selected = subTab == 1, onClick = { subTab = 1 }, label = { Text("MCQ Quiz", fontSize = 12.sp) })
-            FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("Mistakes", fontSize = 12.sp) })
-            Spacer(Modifier.weight(1f))
+            FilterChip(selected = subTab == 2, onClick = { subTab = 2 }, label = { Text("Mock Test", fontSize = 12.sp) })
+            FilterChip(selected = subTab == 3, onClick = { subTab = 3 }, label = { Text("Mistakes", fontSize = 12.sp) })
             IconButton(onClick = { showImport = true }) {
                 Icon(Icons.Outlined.Download, contentDescription = "Import JSON")
             }
@@ -68,7 +70,8 @@ fun StudyPracticeTab(
         when (subTab) {
             0 -> FlashcardsSection(onAskTutor)
             1 -> McqQuizSection(onAskTutor)
-            2 -> MistakesSection(onAskTutor)
+            2 -> StudyMockTestScreen(onAskTutor)
+            3 -> MistakesSection(onAskTutor)
         }
     }
 
@@ -405,6 +408,8 @@ private fun McqQuizSection(onAskTutor: (String) -> Unit) {
 @Composable
 private fun MistakesSection(onAskTutor: (String) -> Unit) {
     val data by StudyRepository.data.collectAsState()
+    var syncBanner by remember { mutableStateOf<String?>(null) }
+    val reasonTags = listOf("Conceptual", "Silly", "Calculation", "Formula", "Time", "Guessed")
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -412,9 +417,30 @@ private fun MistakesSection(onAskTutor: (String) -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (data.mistakes.isNotEmpty()) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("${data.mistakes.count { !it.resolved }} active mistake(s)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                FilledTonalButton(
+                    onClick = {
+                        val added = StudyRepository.syncMistakesToFlashcards()
+                        syncBanner = if (added > 0) "Synced $added mistake(s) into SM-2 Flashcards!" else "All active mistakes are already synced as flashcards."
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Outlined.Sync, null, Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Sync → Cards", fontSize = 11.sp)
+                }
+            }
+            syncBanner?.let {
+                Surface(shape = RoundedCornerShape(10.dp), color = ClaudeTerracotta.copy(alpha = 0.14f), modifier = Modifier.fillMaxWidth()) {
+                    Text(it, fontSize = 12.sp, color = ClaudeTerracotta, fontWeight = FontWeight.Medium, modifier = Modifier.padding(10.dp))
+                }
+            }
+        }
         if (data.mistakes.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                Text("Wrong answers from quizzes are logged here for revision.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Wrong answers from quizzes & mock tests are auto-logged here AND synced to Flashcards.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             data.mistakes.forEach { m ->
@@ -431,6 +457,19 @@ private fun MistakesSection(onAskTutor: (String) -> Unit) {
                         Text(m.question, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                         Text("Your answer: ${m.chosenText}", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                         Text("Correct: ${m.correctText}", fontSize = 12.sp, color = Color(0xFF2E7D32))
+                        // Mistake reason tags (inspired by Motion's MistakeBookTagBottomSheet)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            reasonTags.forEach { tag ->
+                                FilterChip(
+                                    selected = m.reasonTag.equals(tag, ignoreCase = true),
+                                    onClick = { StudyRepository.updateMistakeTag(m.id, tag) },
+                                    label = { Text(tag, fontSize = 10.sp) }
+                                )
+                            }
+                        }
                         if (m.explanation.isNotBlank()) {
                             Text(m.explanation, style = MaterialTheme.typography.bodySmall)
                         }
@@ -439,7 +478,7 @@ private fun MistakesSection(onAskTutor: (String) -> Unit) {
                                 Text(if (m.resolved) "Reopen" else "Mark Mastered")
                             }
                             TextButton(onClick = {
-                                onAskTutor("I got this MCQ wrong. Explain my misconception and give 1 similar practice question:\nQuestion: ${m.question}\nMy answer: ${m.chosenText}\nCorrect: ${m.correctText}")
+                                onAskTutor("I got this MCQ wrong (${m.reasonTag}). Explain my misconception and give 1 similar practice question:\nQuestion: ${m.question}\nMy answer: ${m.chosenText}\nCorrect: ${m.correctText}")
                             }) { Text("Review with Tutor") }
                             Spacer(Modifier.weight(1f))
                             IconButton(onClick = { StudyRepository.deleteMistake(m.id) }) {
