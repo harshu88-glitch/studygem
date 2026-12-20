@@ -175,6 +175,8 @@ private fun topIcon(section: SettingsSection): Pair<ImageVector, Color> {
         SettingsSection.PROJECT_CHECKPOINTS -> Icons.Outlined.History to c.info
         SettingsSection.CONNECT_PC -> Icons.Outlined.Computer to c.accentTeal
         SettingsSection.STEM_RENDERING -> Icons.Outlined.Science to c.accentTeal
+        SettingsSection.PAPER_PREDICTION -> Icons.Outlined.AutoAwesome to c.warning
+        SettingsSection.STUDY_THINKING -> Icons.Outlined.Psychology to c.accentTeal
         SettingsSection.DIAGNOSTICS -> Icons.Outlined.Speed to c.success
         SettingsSection.TERMUX_SUPPORT -> Icons.Outlined.Cable to c.accentIndigo
         SettingsSection.X11_DESKTOP -> Icons.Outlined.DesktopWindows to c.accentIndigo

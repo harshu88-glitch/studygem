@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private var twoFingerTapSwallowing = false
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        ai.antigem.data.study.StudyActivityTracker.onUserInteraction()
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) twoFingerTapSwallowing = false
         val tap = twoFingerTapDetector.onTouch(ev)
         if (twoFingerTapSwallowing) {
@@ -146,6 +147,10 @@ class MainActivity : ComponentActivity() {
         ai.antigem.data.study.StudySessionGuard.init(this)
         ai.antigem.data.study.StudyRepository.init(this)
         ai.antigem.data.study.MockTestRepository.init(this)
+        ai.antigem.data.study.ExamEngineRepository.init(this)
+        ai.antigem.data.study.WhileThinkingStore.init(this)
+        ai.antigem.data.study.PaperPredictorRepository.init(this)
+        ai.antigem.data.study.StudyActivityTracker.init(this)
         ai.antigem.data.study.FocusTracker.init(this)
         ai.antigem.data.files.ExplorerPrefs.init(this)
         // temporary video / attachment / share copies left from earlier runs
@@ -246,6 +251,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             var previousViewMode by remember { mutableStateOf(AppViewMode.CHAT) }
+            LaunchedEffect(currentViewMode) {
+                val kind = when (currentViewMode) {
+                    AppViewMode.CHAT -> ai.antigem.data.study.StudyActivityKind.TUTOR_CHAT
+                    AppViewMode.NOTES -> ai.antigem.data.study.StudyActivityKind.NOTES
+                    AppViewMode.FILES -> ai.antigem.data.study.StudyActivityKind.FILES
+                    else -> null
+                }
+                if (kind != null) ai.antigem.data.study.StudyActivityTracker.setActiveActivity(kind)
+            }
 
             LaunchedEffect(requestedMode) {
                 requestedMode?.let { mode ->
@@ -745,6 +759,28 @@ class MainActivity : ComponentActivity() {
                                                     mimeType = "image/jpeg"
                                                 )
                                             )
+                                            chatViewModel.queueStudyPrompt(prompt)
+                                            previousViewMode = currentViewMode
+                                            currentViewMode = AppViewMode.CHAT
+                                        },
+                                        onOpenTutorWithPrediction = { prompt, attachmentPaths ->
+                                            attachmentPaths.forEach { path ->
+                                                val f = java.io.File(path)
+                                                if (f.exists()) {
+                                                    val ext = f.extension.lowercase()
+                                                    val isImg = ext in setOf("jpg", "jpeg", "png", "webp")
+                                                    chatViewModel.addAttachment(
+                                                        ai.antigem.domain.model.ChatAttachment(
+                                                            name = f.name,
+                                                            path = f.absolutePath,
+                                                            isImage = isImg,
+                                                            localUri = android.net.Uri.fromFile(f).toString(),
+                                                            size = f.length(),
+                                                            mimeType = if (isImg) "image/jpeg" else if (ext == "pdf") "application/pdf" else "text/plain"
+                                                        )
+                                                    )
+                                                }
+                                            }
                                             chatViewModel.queueStudyPrompt(prompt)
                                             previousViewMode = currentViewMode
                                             currentViewMode = AppViewMode.CHAT
@@ -1419,6 +1455,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         instanceRef = java.lang.ref.WeakReference(this)
+        ai.antigem.data.study.StudyActivityTracker.onForegroundChanged(true)
+        ai.antigem.data.study.ExamProctorMonitor.onAppResumed()
         // the app text size was changed in the floating chat's Settings: start again with it
         if (ai.antigem.theme.AppFontScale.read(this) != appFontScaleSaved) {
             recreate()
@@ -1428,6 +1466,24 @@ class MainActivity : ComponentActivity() {
         // the chroot's DNS: a network switch the callback missed while AntiGem was in the background (no root call when unchanged)
         val chroot = ai.antigem.data.local.chroot.ChrootManager
         if (chroot.isActiveNow()) chroot.scope.launch { chroot.refreshDns(applicationContext) }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        ai.antigem.data.study.StudyActivityTracker.onForegroundChanged(false)
+        val pm = getSystemService(POWER_SERVICE) as? android.os.PowerManager
+        val screenOff = pm != null && !pm.isInteractive
+        ai.antigem.data.study.ExamProctorMonitor.onAppBackgrounded(screenOff = screenOff)
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        ai.antigem.data.study.ExamProctorMonitor.onMultiWindowChanged(isInMultiWindowMode)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) ai.antigem.data.study.ExamProctorMonitor.onFocusLost()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -133,6 +133,8 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     HOME_SCREEN({ L.settings.dialog.homeScreen }, { L.settings.dialog.widgetsShortcutsToChatsAndPages }),
     FILE_PICKER({ L.settings.dialog.filesInOtherApps }, { L.settings.dialog.antigemsAndUbuntusHomeFoldersIn }),
     STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
+    PAPER_PREDICTION({ "Paper Prediction" }, { "Upload PYQs, notes & hints to predict next paper PDF" }),
+    STUDY_THINKING({ "While AI Thinks" }, { "Choose flashcard, formula, trap, cue or Auto mode" }),
     SERVERS({ L.settings.dialog.whereAgentsRun }, { L.settings.dialog.thisPhoneAntigemOrUbuntuChroot }),
     CONNECT_PC({ L.settings.dialog.connectToPc }, { L.settings.dialog.useTheAgentsOnYourPc }),
     WEBVIEW_EXTENSIONS({ L.settings.dialog.customAntigemPlugins }, { L.settings.dialog.installAndManagePluginsMcpTools }),
@@ -1018,6 +1020,8 @@ fun SettingsDialog(
                     SettingsSection.AGENT_MEMORY -> AgentMemoryScreen(onOpenHistory = { currentSection = SettingsSection.AGENT_HISTORY })
                     SettingsSection.AGENT_HISTORY -> AgentHistoryScreen()
                     SettingsSection.STEM_RENDERING -> StemRenderingScreen()
+                    SettingsSection.PAPER_PREDICTION -> ai.antigem.ui.study.PaperPredictorScreen()
+                    SettingsSection.STUDY_THINKING -> ai.antigem.ui.study.WhileThinkingSettingsScreen()
                     // the same settings as Teams ⋮ → Settings (docs/teams/08-ui.md § Settings → Teams)
                     SettingsSection.TEAMS -> ai.antigem.ui.teams.TeamsSettingsContent(
                         vm = ai.antigem.ui.chat.ChatViewModelHolder.get(androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application),
@@ -1333,6 +1337,8 @@ private fun MainSettingsMenu(
     val stemInstalled by ai.antigem.data.render.RenderBundle.installed.collectAsState()
     val stemRow = row(SettingsSection.STEM_RENDERING, Icons.Outlined.Science, c.accentTeal,
         if (stemInstalled) L.common.installed else null, if (stemInstalled) QuotaGreen else null)
+    val predictorRow = row(SettingsSection.PAPER_PREDICTION, Icons.Outlined.AutoAwesome, ClaudeTerracotta)
+    val thinkingCardRow = row(SettingsSection.STUDY_THINKING, Icons.Outlined.Psychology, c.accentTeal)
 
     // Claude Code's row shows the account state (signed in / plan / signed out)
     var claudeValue: String? = null
@@ -1374,6 +1380,8 @@ private fun MainSettingsMenu(
                 row(SettingsSection.HOME_SCREEN, Icons.Outlined.Widgets, c.accentTeal),
                 row(SettingsSection.FILE_PICKER, Icons.Outlined.FolderShared, c.warning, if (filePickerOn) L.common.on else L.common.off),
                 stemRow,
+                predictorRow,
+                thinkingCardRow,
                 // where agents run (Termux, Ubuntu chroot or a server), and whether the app reaches it
                 row(SettingsSection.SERVERS, Icons.Outlined.Dns, c.info,
                     when {

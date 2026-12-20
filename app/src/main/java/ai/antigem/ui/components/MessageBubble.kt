@@ -298,6 +298,7 @@ fun MessageBubble(
 
                 } else if (message.isStreaming && !hasActiveRunningTool && message.content.isEmpty() && message.thoughtText.isNullOrEmpty() && message.toolCalls.isEmpty()) {
                     ModelTypingIndicator(modelId = modelId)
+                    ai.antigem.ui.study.WhileThinkingCard()
                 }
 
                 // Token Telemetry and Action Icons (Copy, Retry, Raw Payload, Artifacts)
@@ -310,6 +311,9 @@ fun MessageBubble(
                         // StudyGem: One-Tap AI Import (Flashcards / MCQs JSON) + Save to Notes
                         val (fcCount, mcqCount) = remember(message.content) {
                             ai.antigem.data.study.StudyRepository.detectImportableCounts(message.content)
+                        }
+                        val hasPredictedPaper = remember(message.content) {
+                            message.content.contains("\"questions\"") && message.content.contains("\"weightage\"")
                         }
                         Row(
                             modifier = Modifier
@@ -351,6 +355,34 @@ fun MessageBubble(
                                 ) {
                                     Text(
                                         "Import $mcqCount MCQ${if (mcqCount == 1) "" else "s"}",
+                                        color = ClaudeTerracotta,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                            if (hasPredictedPaper) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ClaudeTerracotta.copy(alpha = 0.14f),
+                                    modifier = Modifier.clickable {
+                                        ai.antigem.data.study.PaperPredictorRepository.init(context)
+                                        ai.antigem.data.study.PaperPredictorRepository.importPredictedPaperJson(message.content)
+                                            .onSuccess { p ->
+                                                val qPdf = ai.antigem.data.study.StudyPdfExporter.exportPredictedPaper(context, p, false)
+                                                ai.antigem.data.study.StudyPdfExporter.exportPredictedPaper(context, p, true)
+                                                Toast.makeText(
+                                                    context,
+                                                    qPdf.fold({ "Saved Paper + Key PDFs to ${it.displayPath}" }, { "PDF failed: ${it.message}" }),
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                            .onFailure { e -> Toast.makeText(context, "Parse failed: ${e.message}", Toast.LENGTH_SHORT).show() }
+                                    }
+                                ) {
+                                    Text(
+                                        "Export Paper PDF",
                                         color = ClaudeTerracotta,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,

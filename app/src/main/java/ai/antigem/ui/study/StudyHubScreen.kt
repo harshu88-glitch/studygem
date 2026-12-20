@@ -31,8 +31,11 @@ import androidx.compose.ui.unit.sp
 
 enum class StudyTab(val label: String, val icon: ImageVector) {
     TUTOR("Tutor", Icons.Outlined.Psychology),
+    EXAM("Exam", Icons.Outlined.Assignment),
     READER("Reader", Icons.Outlined.MenuBook),
     PRACTICE("Practice", Icons.Outlined.Quiz),
+    REPORT("Report", Icons.Outlined.Assessment),
+    PREDICT("Predict", Icons.Outlined.AutoAwesome),
     FOCUS("Focus", Icons.Outlined.Timer),
     SYLLABUS("Syllabus", Icons.Outlined.Checklist)
 }
@@ -50,7 +53,8 @@ fun StudyHubScreen(
     onClose: () -> Unit,
     onOpenTutorChat: (prefillPrompt: String?) -> Unit,
     onOpenNotes: () -> Unit = {},
-    onSendOcrToTutor: ((imagePath: String, prompt: String) -> Unit)? = null
+    onSendOcrToTutor: ((imagePath: String, prompt: String) -> Unit)? = null,
+    onOpenTutorWithPrediction: ((prompt: String, attachmentPaths: List<String>) -> Unit)? = null
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -60,6 +64,20 @@ fun StudyHubScreen(
     }
 
     var activeTab by remember { mutableStateOf(initialTab) }
+    LaunchedEffect(isVisible, activeTab) {
+        if (!isVisible) return@LaunchedEffect
+        val kind = when (activeTab) {
+            StudyTab.TUTOR -> ai.antigem.data.study.StudyActivityKind.TUTOR_CHAT
+            StudyTab.EXAM -> ai.antigem.data.study.StudyActivityKind.EXAM_MODE
+            StudyTab.READER -> ai.antigem.data.study.StudyActivityKind.READER
+            StudyTab.PRACTICE -> ai.antigem.data.study.StudyActivityKind.PRACTICE
+            StudyTab.REPORT -> ai.antigem.data.study.StudyActivityKind.SYLLABUS
+            StudyTab.PREDICT -> ai.antigem.data.study.StudyActivityKind.PAPER_PREDICTOR
+            StudyTab.FOCUS -> ai.antigem.data.study.StudyActivityKind.FOCUS_TIMER
+            StudyTab.SYLLABUS -> ai.antigem.data.study.StudyActivityKind.SYLLABUS
+        }
+        ai.antigem.data.study.StudyActivityTracker.setActiveActivity(kind)
+    }
     val tutorConfig by StudyTutorPolicy.config.collectAsState()
     val focusState by FocusTracker.state.collectAsState()
     val studyData by StudyRepository.data.collectAsState()
@@ -183,12 +201,21 @@ fun StudyHubScreen(
                         onOpenFocus = { activeTab = StudyTab.FOCUS },
                         onOpenNotes = onOpenNotes
                     )
+                    StudyTab.EXAM -> StudyExamModeScreen(
+                        onOpenTutorChat = { prompt -> onOpenTutorChat(prompt) }
+                    )
                     StudyTab.READER -> StudyReaderTab(
                         onAskTutorAbout = { prompt -> onOpenTutorChat(prompt) },
                         onSendOcrToTutor = onSendOcrToTutor
                     )
                     StudyTab.PRACTICE -> StudyPracticeTab(
                         onAskTutor = { prompt -> onOpenTutorChat(prompt) }
+                    )
+                    StudyTab.REPORT -> StudyReportCardScreen(
+                        onOpenTutorChat = { prompt -> onOpenTutorChat(prompt) }
+                    )
+                    StudyTab.PREDICT -> PaperPredictorScreen(
+                        onOpenTutorWithPrediction = onOpenTutorWithPrediction ?: { prompt, _ -> onOpenTutorChat(prompt) }
                     )
                     StudyTab.FOCUS -> StudyFocusTab()
                     StudyTab.SYLLABUS -> StudySyllabusTab(
