@@ -201,6 +201,11 @@ object StudyTutorPolicy {
             append("- Whenever the user tries a THIRD_PARTY_PROJECT or off-topic non-study task (even within the first hour!), refuse immediately and emit:\n")
             append("`[[STUDYGEM_THIRD_PARTY_STRIKE: <short reason>]]`\n")
             append("- StudyGem counts strikes automatically: Strike 2 drops the user to a **5-minute strict timer**; any further third-party attempt backs up files to Downloads and **LOCKS ALL CHATS**.")
+            val defaultSkill = DefaultStudySkill.skillPromptBody()
+            if (defaultSkill.isNotBlank()) {
+                append("\n\n### Default Built-In Study Skill (`jee-study-tutor` — ALWAYS ACTIVE)\n")
+                append(defaultSkill)
+            }
         }
     }
 

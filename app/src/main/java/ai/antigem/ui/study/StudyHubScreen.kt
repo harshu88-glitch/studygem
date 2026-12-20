@@ -389,6 +389,29 @@ private fun StudyTutorConfigTab(
             Text("Save Tutor Focus")
         }
 
+        // 7 Built-in Study Drills from default skill (jee-study-tutor)
+        val skillContext = LocalContext.current
+        Text("Default Skill Drills (jee-study-tutor)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ai.antigem.data.study.DefaultStudySkill.drills.forEach { drill ->
+                AssistChip(
+                    onClick = {
+                        val refBody = ai.antigem.data.study.DefaultStudySkill.readDrillPrompt(skillContext, drill.fileName)
+                        val prompt = if (!refBody.isNullOrBlank()) {
+                            "${drill.starterPrompt}\n\n[Drill ${drill.id} instructions]\n$refBody"
+                        } else {
+                            drill.starterPrompt
+                        }
+                        onOpenTutorChat(prompt)
+                    },
+                    label = { Text("${drill.id} • ${drill.title}", fontSize = 12.sp) }
+                )
+            }
+        }
+
         // Quick AI Tutor starters
         Text("Quick Study Actions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         val scopeLabel = listOf(subject, chapter).filter { it.isNotBlank() }.joinToString(" — ").ifBlank { "this topic" }

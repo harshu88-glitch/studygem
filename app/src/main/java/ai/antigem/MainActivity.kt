@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
         ai.antigem.data.local.LocalTerminalBridge.instance.init(this)
         ai.antigem.data.notes.NotesRepository.init(this)
         ai.antigem.data.study.StudyAuditLog.init(this)
+        ai.antigem.data.study.DefaultStudySkill.init(this)
         ai.antigem.data.study.StudyTutorPolicy.init(this)
         ai.antigem.data.study.StudySessionGuard.init(this)
         ai.antigem.data.study.StudyRepository.init(this)
