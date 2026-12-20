@@ -39,8 +39,9 @@ jobs:
 
       - name: Build StudyGem arm64 APK (debug signed)
         run: |
+          free -h
           chmod +x gradlew
-          ./gradlew :app:assembleDebug -Pabi=arm64 -Pchroot=false --no-daemon
+          ./gradlew :app:assembleDebug -Pabi=arm64 -Pchroot=false --no-daemon -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx8192m -XX:+UseG1GC -Dfile.encoding=UTF-8"
 
       - name: Upload StudyGem APK artifact
         uses: actions/upload-artifact@v4
