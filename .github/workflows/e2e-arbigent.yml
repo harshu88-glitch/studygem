@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout StudyGem
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -42,18 +42,18 @@ jobs:
         run: git submodule update --init --depth 1 termux-am termux-terminal-emulator
 
       - name: Set up Java 21
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Go
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        uses: actions/setup-go@v5
         with:
           go-version-file: agy_ide_bridge/go.mod
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf357c94c7933a # v4.4.3
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build StudyGem x86_64 APK (for emulator)
         run: |
@@ -75,9 +75,13 @@ jobs:
     needs: build-x86-apk
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [1, 2]
     steps:
       - name: Checkout StudyGem
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@v4
 
       - name: Download x86_64 APK
         uses: actions/download-artifact@v4
@@ -86,7 +90,7 @@ jobs:
           path: apk
 
       - name: Set up Java 21
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
@@ -105,15 +109,18 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run Arbigent E2E on Android Emulator
+      - name: Run Arbigent E2E on Android Emulator (shard ${{ matrix.shard_index }}/2)
         uses: reactivecircus/android-emulator-runner@v2
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           AI_TYPE: ${{ github.event.inputs.ai_type || 'gemini' }}
           GEMINI_MODEL: ${{ github.event.inputs.gemini_model || 'gemini-2.5-flash' }}
           SCENARIO_TAGS: ${{ github.event.inputs.tags || '' }}
+          SHARD_INDEX: ${{ matrix.shard_index }}
+          SHARD_TOTAL: "2"
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         with:
@@ -134,39 +141,75 @@ jobs:
             # Validate YAML loads cleanly before spending AI tokens
             arbigent scenarios --project-file=.arbigent/studygem-e2e.yaml
 
-            # Build CLI arguments safely (keys stay in env vars, never printed)
-            ARGS=(
+            # Build base CLI arguments (keys stay in env vars, never printed)
+            BASE_ARGS=(
               run
               --os=android
               --ai-type="$AI_TYPE"
+              --shard="${SHARD_INDEX}/${SHARD_TOTAL}"
               --project-file=.arbigent/studygem-e2e.yaml
             )
             if [ "$AI_TYPE" = "gemini" ]; then
-              ARGS+=(--gemini-model-name="$GEMINI_MODEL")
+              BASE_ARGS+=(--gemini-model-name="$GEMINI_MODEL")
             fi
             if [ -n "$SCENARIO_TAGS" ]; then
-              ARGS+=(--tags="$SCENARIO_TAGS")
+              BASE_ARGS+=(--tags="$SCENARIO_TAGS")
             fi
             if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
-              ARGS+=(--variables="supabase_url=$SUPABASE_URL,supabase_anon_key=$SUPABASE_ANON_KEY")
+              BASE_ARGS+=(--variables="supabase_url=$SUPABASE_URL,supabase_anon_key=$SUPABASE_ANON_KEY")
             fi
 
-            set +e
-            arbigent "${ARGS[@]}"
-            TEST_EXIT=$?
-            set -e
+            TEST_EXIT=1
+            if [ "$AI_TYPE" = "gemini" ]; then
+              RAW_KEYS="${GEMINI_API_KEYS:-$GEMINI_API_KEY}"
+              IFS=',' read -r -a KEY_LIST <<< "$RAW_KEYS"
+              COUNT="${#KEY_LIST[@]}"
+              if [ "$COUNT" -eq 0 ] || [ -z "${KEY_LIST[0]}" ]; then
+                echo "No GEMINI_API_KEYS or GEMINI_API_KEY configured."
+                exit 1
+              fi
+              START_OFFSET=$(( (SHARD_INDEX - 1) % COUNT ))
+              echo "Shard ${SHARD_INDEX}/${SHARD_TOTAL}: $COUNT Gemini key(s) loaded for rotation."
+              for attempt in $(seq 0 $((COUNT - 1))); do
+                IDX=$(( (START_OFFSET + attempt) % COUNT ))
+                KEY=$(echo "${KEY_LIST[$IDX]}" | tr -d '[:space:]')
+                [ -z "$KEY" ] && continue
+                echo "Attempt $((attempt + 1))/$COUNT using key slot #$((IDX + 1))..."
+                set +e
+                GEMINI_API_KEY="$KEY" arbigent "${BASE_ARGS[@]}" 2>&1 | tee arbigent_run.log
+                RUN_EXIT=${PIPESTATUS[0]}
+                set -e
+                if [ "$RUN_EXIT" -eq 0 ]; then
+                  TEST_EXIT=0
+                  break
+                fi
+                TEST_EXIT=$RUN_EXIT
+                if grep -qiE "429|RESOURCE_EXHAUSTED|quota|rate.?limit" arbigent_run.log; then
+                  echo "Key slot #$((IDX + 1)) hit rate/quota limit — rotating to next key..."
+                  continue
+                fi
+                echo "Non-quota failure (exit $RUN_EXIT); stopping rotation."
+                break
+              done
+            else
+              set +e
+              arbigent "${BASE_ARGS[@]}"
+              TEST_EXIT=$?
+              set -e
+            fi
 
             mkdir -p arbigent-debug
             adb logcat -d -v time > arbigent-debug/logcat.txt || true
             adb exec-out screencap -p > arbigent-debug/final_screen.png || true
             exit $TEST_EXIT
 
-      - name: Upload Arbigent screenshots, reports & logcat
+      - name: Upload Arbigent screenshots, reports & logcat (shard ${{ matrix.shard_index }}/2)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arbigent-e2e-results
+          name: arbigent-e2e-results-shard-${{ matrix.shard_index }}
           path: |
             arbigent-result/
             arbigent-debug/
+            arbigent_run.log
           if-no-files-found: warn
