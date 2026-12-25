@@ -181,6 +181,13 @@ android {
         buildConfigField("long", "NETCAP_SIZE", "${netcapSize}L")
         // a beta build (version.json's beta is newer than its stable release): its updater follows the betas too
         buildConfigField("boolean", "IS_BETA", "$isBetaBuild")
+        // Optional Supabase defaults injected at build time via env/secrets (never committed to Git)
+        val supabaseUrlDefault = (findProperty("SUPABASE_URL") as String?)?.trim()
+            ?: System.getenv("SUPABASE_URL")?.trim().orEmpty()
+        val supabaseAnonDefault = (findProperty("SUPABASE_ANON_KEY") as String?)?.trim()
+            ?: System.getenv("SUPABASE_ANON_KEY")?.trim().orEmpty()
+        buildConfigField("String", "SUPABASE_URL_DEFAULT", "\"${supabaseUrlDefault.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY_DEFAULT", "\"${supabaseAnonDefault.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
 
     // the glibc runtime of this build's CPU (assets/glibc-min-<abi>.tar.xz)

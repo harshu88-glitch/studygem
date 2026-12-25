@@ -1,5 +1,6 @@
 package ai.antigem.data.study.sync
 
+import ai.antigem.BuildConfig
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,17 +63,26 @@ object SupabaseConfig {
             if (sp != null) return
             val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             sp = p
+            val defaultUrl = BuildConfig.SUPABASE_URL_DEFAULT.trim().trimEnd('/')
+            val defaultKey = BuildConfig.SUPABASE_ANON_KEY_DEFAULT.trim()
+            val hasDefaults = defaultUrl.startsWith("https://") && defaultKey.isNotEmpty()
+            val savedUrl = p.getString(KEY_URL, null)
+            val savedKey = p.getString(KEY_ANON, null)
+            val effectiveUrl = if (!savedUrl.isNullOrBlank()) savedUrl else defaultUrl
+            val effectiveKey = if (!savedKey.isNullOrBlank()) savedKey else defaultKey
+            val defaultEnabled = if (p.contains(KEY_ENABLED)) p.getBoolean(KEY_ENABLED, false) else hasDefaults
             _state.value = SupabaseSyncConfig(
-                url = p.getString(KEY_URL, "") ?: "",
-                anonKey = p.getString(KEY_ANON, "") ?: "",
+                url = effectiveUrl,
+                anonKey = effectiveKey,
                 ownerId = p.getString(KEY_OWNER, "personal") ?: "personal",
-                enabled = p.getBoolean(KEY_ENABLED, false),
+                enabled = defaultEnabled,
                 autoSync = p.getBoolean(KEY_AUTO, true),
                 autoSyncStudy = p.getBoolean(KEY_AUTO_STUDY, true),
                 syncConversations = p.getBoolean(KEY_CONVS, true),
                 syncPdfs = p.getBoolean(KEY_PDFS, true),
                 lastSyncAt = p.getLong(KEY_LAST_AT, 0L),
-                lastStatus = p.getString(KEY_LAST_STATUS, "Not configured") ?: "Not configured",
+                lastStatus = p.getString(KEY_LAST_STATUS, if (hasDefaults) "Pre-configured (ready)" else "Not configured")
+                    ?: "Not configured",
                 lastError = p.getString(KEY_LAST_ERROR, "") ?: ""
             )
         }
