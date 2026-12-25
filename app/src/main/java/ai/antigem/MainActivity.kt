@@ -170,6 +170,8 @@ class MainActivity : ComponentActivity() {
         // notifications and the in-app banner when a chat needs you or finishes (Settings → Agents)
         ai.antigem.data.attention.AgentNotifier.start(application, chatViewModel)
         ai.antigem.data.memory.MemorySync.start(chatViewModel)
+        ai.antigem.data.study.sync.SupabaseConfig.init(this)
+        ai.antigem.data.study.sync.StudySyncManager.start(applicationContext, chatViewModel)
         handleIncomingFileIntent(intent)
         handleJarvisIntent(intent)
         handleVoiceCallIntent(intent)

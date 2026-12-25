@@ -148,6 +148,117 @@ object StudyRepository {
         }
     }
 
+    /** Re-reads study_data.json from disk after a cloud sync pull so live UI updates immediately. */
+    fun reloadFromDisk(context: Context) {
+        synchronized(lock) {
+            val dir = File(context.applicationContext.filesDir, "study").apply { mkdirs() }
+            val f = File(dir, "study_data.json")
+            file = f
+            if (f.exists()) {
+                runCatching { parse(f.readText()) }
+                    .onSuccess { loaded ->
+                        _data.value = if (loaded.chapters.isEmpty()) loaded.copy(chapters = defaultChapters()) else loaded
+                    }
+                    .onFailure { Log.w(TAG, "Failed reloading study_data.json", it) }
+            }
+        }
+    }
+
+    /**
+     * Smart-merges a remote study_data.json payload with local data by id, keeping the newer
+     * review/study/attempt timestamp instead of blindly overwriting offline progress.
+     */
+    fun mergeFromJson(context: Context, remoteJson: String): Int {
+        val remote = runCatching { parse(remoteJson) }.getOrElse {
+            Log.w(TAG, "Failed parsing remote study_data.json for merge", it)
+            return 0
+        }
+        var changed = 0
+        val mergedSnapshot: StudyData
+        val target: File
+        synchronized(lock) {
+            val dir = File(context.applicationContext.filesDir, "study").apply { mkdirs() }
+            target = File(dir, "study_data.json")
+            file = target
+            val local = _data.value
+
+            val cardMap = local.flashcards.associateBy { it.id }.toMutableMap()
+            remote.flashcards.forEach { r ->
+                val l = cardMap[r.id]
+                if (l == null || r.lastReviewedAt > l.lastReviewedAt) {
+                    cardMap[r.id] = r; changed++
+                }
+            }
+
+            val mcqMap = local.mcqs.associateBy { it.id }.toMutableMap()
+            remote.mcqs.forEach { r ->
+                if (!mcqMap.containsKey(r.id)) {
+                    mcqMap[r.id] = r; changed++
+                }
+            }
+
+            val attemptMap = local.quizAttempts.associateBy { it.id }.toMutableMap()
+            remote.quizAttempts.forEach { r ->
+                val l = attemptMap[r.id]
+                if (l == null || r.timestamp > l.timestamp) {
+                    attemptMap[r.id] = r; changed++
+                }
+            }
+
+            val mistakeMap = local.mistakes.associateBy { it.id }.toMutableMap()
+            remote.mistakes.forEach { r ->
+                val l = mistakeMap[r.id]
+                if (l == null || r.timestamp > l.timestamp) {
+                    mistakeMap[r.id] = r; changed++
+                }
+            }
+
+            val chapterMap = local.chapters.associateBy { it.id }.toMutableMap()
+            remote.chapters.forEach { r ->
+                val l = chapterMap[r.id]
+                if (l == null || r.lastStudiedAt > l.lastStudiedAt || (r.lastStudiedAt == l.lastStudiedAt && r.revisionCount > l.revisionCount)) {
+                    chapterMap[r.id] = r; changed++
+                }
+            }
+
+            val bmMap = local.pdfBookmarks.associateBy { it.id }.toMutableMap()
+            remote.pdfBookmarks.forEach { r ->
+                val l = bmMap[r.id]
+                if (l == null || r.createdAt > l.createdAt) {
+                    bmMap[r.id] = r; changed++
+                }
+            }
+
+            val pageMap = local.lastReadPages.toMutableMap()
+            remote.lastReadPages.forEach { (k, v) ->
+                val existing = pageMap[k]
+                if (existing == null || v > existing) {
+                    pageMap[k] = v; changed++
+                }
+            }
+
+            mergedSnapshot = StudyData(
+                flashcards = cardMap.values.toList(),
+                mcqs = mcqMap.values.toList(),
+                quizAttempts = attemptMap.values.sortedByDescending { it.timestamp },
+                mistakes = mistakeMap.values.sortedByDescending { it.timestamp },
+                chapters = if (chapterMap.isEmpty()) defaultChapters() else chapterMap.values.toList(),
+                pdfBookmarks = bmMap.values.sortedByDescending { it.createdAt },
+                lastReadPages = pageMap
+            )
+            _data.value = mergedSnapshot
+        }
+        runCatching {
+            val tmp = File(target.parentFile, "${target.name}.tmp")
+            tmp.writeText(serialize(mergedSnapshot).toString())
+            if (!tmp.renameTo(target)) {
+                target.writeText(tmp.readText())
+                tmp.delete()
+            }
+        }.onFailure { Log.e(TAG, "Failed saving merged study_data.json", it) }
+        return changed
+    }
+
     // ------------------------------------------------------------ flashcards (SM-2)
 
     fun addFlashcard(deck: String, front: String, back: String): Flashcard {

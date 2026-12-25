@@ -1,0 +1,79 @@
+# Arbigent E2E test suite for StudyGem (x86_64 debug APK package: ai.stugem1)
+# Validate locally or in CI with:
+#   arbigent scenarios --project-file=.arbigent/studygem-e2e.yaml
+#
+# Run with Gemini (default in .github/workflows/e2e-arbigent.yml):
+#   arbigent run --os=android --ai-type=gemini --gemini-model-name=gemini-2.5-flash \
+#     --project-file=.arbigent/studygem-e2e.yaml
+
+scenarios:
+  - id: "launch-studygem"
+    goal: |
+      Launch StudyGem (ai.stugem1) and wait until the main interface finishes loading.
+      If a permission dialog or welcome/onboarding prompt appears, dismiss or continue past it
+      so the main app screen is visible. Verify the app does not crash or show an ANR dialog.
+    initializationMethods:
+      - type: "LaunchApp"
+        packageName: "ai.stugem1"
+    maxStep: 12
+    tags:
+      - name: "smoke"
+    imageAssertions:
+      - assertionPrompt: "The StudyGem app is open and showing a readable screen with no crash, error dialog, or blank black/white screen."
+
+  - id: "open-supabase-sync-settings"
+    dependency: "launch-studygem"
+    goal: |
+      Open StudyGem Settings and navigate to "Cloud Sync (Supabase)".
+      Confirm the screen shows:
+      - Status card (supabase_status_card)
+      - Supabase Project URL input (supabase_url_input)
+      - Supabase anon key input (supabase_anon_key_input)
+      - Owner ID input (supabase_owner_input)
+      - Save, Test, Push All, Pull & Merge, Export JSON, Import JSON buttons
+      Scroll down if needed to inspect the full screen.
+    maxStep: 15
+    tags:
+      - name: "supabase"
+      - name: "ui"
+    imageAssertions:
+      - assertionPrompt: "The Cloud Sync (Supabase) settings screen is cleanly laid out with readable labels, hairline-bordered cards, and no overlapping or truncated buttons."
+
+  - id: "test-local-backup-export"
+    dependency: "open-supabase-sync-settings"
+    goal: |
+      Scroll down on the Cloud Sync (Supabase) screen and tap the "Export JSON" button
+      (testTag: supabase_export_backup_btn). Verify a feedback message confirms the backup
+      was exported to StudyGem_Archive/studygem_backup.json without crashing.
+    maxStep: 10
+    tags:
+      - name: "supabase"
+    imageAssertions:
+      - assertionPrompt: "A confirmation message mentions exporting studygem_backup.json or a backup path, and no error crash dialog appears."
+
+  - id: "open-cloud-chat-search"
+    dependency: "open-supabase-sync-settings"
+    goal: |
+      Navigate to "Cloud Chat History & Search" (either via Settings -> Cloud Chat Search or
+      tapping the "Cloud Chat History & Search" button supabase_open_chat_search_btn).
+      Verify the screen loads cleanly showing either synced conversations or a clear setup note
+      when Supabase is not yet configured.
+    maxStep: 12
+    tags:
+      - name: "supabase"
+      - name: "ui"
+    imageAssertions:
+      - assertionPrompt: "The Cloud Chat History & Search screen is displayed cleanly with readable typography and no crash or layout overlap."
+
+  - id: "verify-study-hub-ui"
+    dependency: "launch-studygem"
+    goal: |
+      Go back to the StudyGem main screen and open Study Hub.
+      Inspect the Exam Mode tab and Report Card tab to verify cards, borders, accuracy/grade
+      numbers, and typography look crisp, legible, and free of overlapping text or crashes.
+    maxStep: 15
+    tags:
+      - name: "study"
+      - name: "ui"
+    imageAssertions:
+      - assertionPrompt: "The Study Hub Report Card or Exam Mode screen renders cleanly with crisp bordered cards, clear headings, legible scores/percentages, and no UI glitches."

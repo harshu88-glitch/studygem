@@ -111,6 +111,53 @@ object ExamEngineRepository {
         }
     }
 
+    /** Re-reads exam_records.json from disk after a cloud sync pull so Report Card UI updates immediately. */
+    fun reloadFromDisk(context: Context) {
+        synchronized(this) {
+            val dir = File(context.applicationContext.filesDir, "study").apply { mkdirs() }
+            val f = File(dir, "exam_records.json")
+            file = f
+            if (f.exists()) {
+                runCatching {
+                    val arr = JSONArray(f.readText())
+                    _records.value = (0 until arr.length()).mapNotNull { i ->
+                        runCatching { parseRecord(arr.getJSONObject(i)) }.getOrNull()
+                    }
+                }.onFailure { Log.w(TAG, "Failed reloading exam_records.json", it) }
+            }
+        }
+    }
+
+    /** Smart-merges remote exam_records.json by id, keeping the newer completedAt timestamp. */
+    fun mergeFromJson(context: Context, remoteJson: String): Int {
+        val remote = runCatching {
+            val arr = JSONArray(remoteJson)
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching { parseRecord(arr.getJSONObject(i)) }.getOrNull()
+            }
+        }.getOrElse {
+            Log.w(TAG, "Failed parsing remote exam_records.json for merge", it)
+            return 0
+        }
+        var changed = 0
+        val merged: List<ExamRecord>
+        synchronized(this) {
+            val dir = File(context.applicationContext.filesDir, "study").apply { mkdirs() }
+            file = File(dir, "exam_records.json")
+            val map = _records.value.associateBy { it.id }.toMutableMap()
+            remote.forEach { r ->
+                val l = map[r.id]
+                if (l == null || r.completedAt > l.completedAt) {
+                    map[r.id] = r; changed++
+                }
+            }
+            merged = map.values.sortedByDescending { it.completedAt }.take(100)
+            _records.value = merged
+        }
+        if (changed > 0) persist()
+        return changed
+    }
+
     fun saveRecord(record: ExamRecord) {
         _records.value = listOf(record) + _records.value.take(99)
         persist()

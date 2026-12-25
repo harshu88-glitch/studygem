@@ -263,7 +263,7 @@ fun StudyExamModeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                    .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -273,13 +273,12 @@ fun StudyExamModeScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         "${selectedMode.label} • Trust $trust",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = if (trust < 70) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         "%02d:%02d".format(remainingSec / 60, remainingSec % 60),
-                        fontSize = 16.sp,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = if (remainingSec < 180) MaterialTheme.colorScheme.error else ClaudeTerracotta
                     )
@@ -619,16 +618,26 @@ fun StudyExamModeScreen(
             Text("Saved Exam History", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             records.take(10).forEach { r ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier.fillMaxWidth().clickable { finishedRecord = r; finishedDetails = emptyList() }
                 ) {
-                    Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(r.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("${r.mode.label} • ${r.score}/${r.maxScore} • Trust ${r.trustScore}/100", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(r.title, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${r.mode.label} • ${r.score}/${r.maxScore} • Trust ${r.trustScore}/100",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text("${r.accuracyPercent}%", fontWeight = FontWeight.Bold, color = ClaudeTerracotta)
+                        Text(
+                            "${r.accuracyPercent}%",
+                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = ClaudeTerracotta
+                        )
                     }
                 }
             }

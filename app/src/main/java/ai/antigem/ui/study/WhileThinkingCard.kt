@@ -61,28 +61,37 @@ fun WhileThinkingCard(
             .padding(top = 6.dp)
             .clickable { shuffleSeed++ },
         shape = RoundedCornerShape(14.dp),
-        color = badgeColor.copy(alpha = 0.09f),
-        border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.30f))
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.75.dp, badgeColor.copy(alpha = 0.28f))
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(badgeIcon, contentDescription = badgeLabel, tint = badgeColor, modifier = Modifier.size(18.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(badgeIcon, contentDescription = badgeLabel, tint = badgeColor, modifier = Modifier.size(18.dp).padding(top = 1.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = badgeColor, maxLines = 1, modifier = Modifier.weight(1f))
-                    Text("$badgeLabel • ${pool.size} • tap", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = badgeColor,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "$badgeLabel • ${pool.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 Text(
                     item.body,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }

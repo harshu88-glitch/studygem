@@ -135,6 +135,8 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
     PAPER_PREDICTION({ "Paper Prediction" }, { "Upload PYQs, notes & hints to predict next paper PDF" }),
     STUDY_THINKING({ "While AI Thinks" }, { "Choose flashcard, formula, trap, cue or Auto mode" }),
+    SUPABASE_SYNC({ "Cloud Sync (Supabase)" }, { "Back up study data, PDFs & AI conversations" }),
+    CLOUD_CHAT_SEARCH({ "Cloud Chat Search" }, { "Search & read synced AI conversations" }),
     SERVERS({ L.settings.dialog.whereAgentsRun }, { L.settings.dialog.thisPhoneAntigemOrUbuntuChroot }),
     CONNECT_PC({ L.settings.dialog.connectToPc }, { L.settings.dialog.useTheAgentsOnYourPc }),
     WEBVIEW_EXTENSIONS({ L.settings.dialog.customAntigemPlugins }, { L.settings.dialog.installAndManagePluginsMcpTools }),
@@ -1022,6 +1024,10 @@ fun SettingsDialog(
                     SettingsSection.STEM_RENDERING -> StemRenderingScreen()
                     SettingsSection.PAPER_PREDICTION -> ai.antigem.ui.study.PaperPredictorScreen()
                     SettingsSection.STUDY_THINKING -> ai.antigem.ui.study.WhileThinkingSettingsScreen()
+                    SettingsSection.SUPABASE_SYNC -> ai.antigem.ui.study.SupabaseSyncSettingsScreen(
+                        onOpenCloudChatSearch = { currentSection = SettingsSection.CLOUD_CHAT_SEARCH }
+                    )
+                    SettingsSection.CLOUD_CHAT_SEARCH -> ai.antigem.ui.study.CloudChatSearchScreen()
                     // the same settings as Teams ⋮ → Settings (docs/teams/08-ui.md § Settings → Teams)
                     SettingsSection.TEAMS -> ai.antigem.ui.teams.TeamsSettingsContent(
                         vm = ai.antigem.ui.chat.ChatViewModelHolder.get(androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application),
@@ -1339,6 +1345,8 @@ private fun MainSettingsMenu(
         if (stemInstalled) L.common.installed else null, if (stemInstalled) QuotaGreen else null)
     val predictorRow = row(SettingsSection.PAPER_PREDICTION, Icons.Outlined.AutoAwesome, ClaudeTerracotta)
     val thinkingCardRow = row(SettingsSection.STUDY_THINKING, Icons.Outlined.Psychology, c.accentTeal)
+    val supabaseSyncRow = row(SettingsSection.SUPABASE_SYNC, Icons.Outlined.CloudSync, c.info)
+    val cloudChatSearchRow = row(SettingsSection.CLOUD_CHAT_SEARCH, Icons.Outlined.Forum, c.accentTeal)
 
     // Claude Code's row shows the account state (signed in / plan / signed out)
     var claudeValue: String? = null
@@ -1382,6 +1390,8 @@ private fun MainSettingsMenu(
                 stemRow,
                 predictorRow,
                 thinkingCardRow,
+                supabaseSyncRow,
+                cloudChatSearchRow,
                 // where agents run (Termux, Ubuntu chroot or a server), and whether the app reaches it
                 row(SettingsSection.SERVERS, Icons.Outlined.Dns, c.info,
                     when {

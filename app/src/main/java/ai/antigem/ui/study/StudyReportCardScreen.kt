@@ -74,7 +74,12 @@ fun StudyReportCardScreen(
         }
 
         // HERO: Circular Grade & Accuracy Gauge
-        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        ) {
             Row(
                 modifier = Modifier.padding(18.dp).fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -88,7 +93,11 @@ fun StudyReportCardScreen(
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(card.overallGrade, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = ClaudeTerracotta)
-                        Text("${card.overallAccuracy}%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "${card.overallAccuracy}%",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -136,15 +145,25 @@ fun StudyReportCardScreen(
         }
 
         // SUBJECT BAR CHART
-        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Subject Mastery Chart", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Subject Mastery Chart", style = MaterialTheme.typography.titleMedium)
                 card.subjects.forEach { s ->
                     val col = subjectColor(s.subject)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${s.subject}  (${s.grade})", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("${s.accuracyPercent}%  •  ${s.quadrant}", fontSize = 11.sp, color = col, fontWeight = FontWeight.SemiBold)
+                            Text("${s.subject}  (${s.grade})", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${s.accuracyPercent}%  •  ${s.quadrant}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = col,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                         Box(
                             modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp))
@@ -161,7 +180,12 @@ fun StudyReportCardScreen(
         }
 
         // 2D ACCURACY vs SPEED QUADRANT SCATTER PLOT
-        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Accuracy vs. Speed Quadrant", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 val gridLine = MaterialTheme.colorScheme.outlineVariant
