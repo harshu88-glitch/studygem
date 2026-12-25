@@ -52,11 +52,11 @@ if [ "$AI_TYPE" = "gemini" ]; then
       break
     fi
     TEST_EXIT=$RUN_EXIT
-    if grep -qiE "429|RESOURCE_EXHAUSTED|quota|rate.?limit" arbigent_run.log; then
-      echo "Key slot #$((IDX + 1)) hit rate/quota limit — rotating to next key..."
+    if grep -qiE "429|RESOURCE_EXHAUSTED|quota|rate.?limit|403|PERMISSION_DENIED|are blocked|API_KEY_INVALID|API_KEY_SERVICE_BLOCKED" arbigent_run.log; then
+      echo "Key slot #$((IDX + 1)) hit rate/quota limit or was blocked (403) — rotating to next key..."
       continue
     fi
-    echo "Non-quota failure (exit $RUN_EXIT); stopping rotation."
+    echo "Non-key failure (exit $RUN_EXIT); stopping rotation."
     break
   done
 else
