@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- StudyGem "SG Facet" monochrome layer for Android 13+ themed icons -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,28 L76.5,41 L76.5,51.5 L54,51.5 L54,43 L46,47.5 L46,52.5 L31.5,44 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,80 L31.5,67 L31.5,56.5 L54,56.5 L54,65 L62,60.5 L62,55.5 L76.5,64 Z" />
+</vector>

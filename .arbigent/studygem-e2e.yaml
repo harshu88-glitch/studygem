@@ -1,4 +1,4 @@
-# Arbigent E2E test suite for StudyGem (x86_64 debug APK package: ai.stugem1)
+# Arbigent E2E test suite for StudyGem (x86_64 debug APK package: ai.stdygem)
 # Validate locally or in CI with:
 #   arbigent scenarios --project-file=.arbigent/studygem-e2e.yaml
 #
@@ -9,12 +9,12 @@
 scenarios:
   - id: "launch-studygem"
     goal: |
-      Launch StudyGem (ai.stugem1) and wait until the main interface finishes loading.
+      Launch StudyGem (ai.stdygem) and wait until the main interface finishes loading.
       If a permission dialog or welcome/onboarding prompt appears, dismiss or continue past it
       so the main app screen is visible. Verify the app does not crash or show an ANR dialog.
     initializationMethods:
       - type: "LaunchApp"
-        packageName: "ai.stugem1"
+        packageName: "ai.stdygem"
     maxStep: 12
     tags:
       - name: "smoke"
